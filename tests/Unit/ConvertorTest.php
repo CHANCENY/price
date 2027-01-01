@@ -66,4 +66,55 @@ final class ConvertorTest extends TestCase
 
         $this->convertor->getRate('XXX');
     }
+
+    public function testCallableLoadsExchangeRatesForBaseCurrency(): void
+    {
+        $receivedBase = null;
+        $giver = function (string $base) use (&$receivedBase): array {
+            $receivedBase = $base;
+            return [
+                ['date' => '2026-10-28', 'base' => 'EUR', 'quote' => 'USD', 'rate' => 1.1],
+                ['date' => '2026-10-28', 'base' => 'EUR', 'quote' => 'GBP', 'rate' => 0.85],
+            ];
+        };
+
+        $convertor = new Convertor('EUR', $giver);
+
+        self::assertSame('EUR', $receivedBase);
+        self::assertSame(11.0, $convertor->convert(10.0, 'USD'));
+        self::assertSame(0.85, $convertor->getRate('GBP'));
+        self::assertSame('EUR', $convertor->getBaseCurrency('USD'));
+    }
+
+    public function testCallableThrowsForInvalidRateEntry(): void
+    {
+        $this->expectException(\Exception::class);
+
+        new Convertor('EUR', fn (string $base): array => [
+            ['date' => '2026-10-28', 'base' => $base, 'quote' => 'USD'],
+        ]);
+    }
+
+    public function testCallableReturningNonArrayIsIgnored(): void
+    {
+        $cachedFile = __DIR__ . '/../../src/rates/[EUR]exchange-ratings.json';
+        $hadCache = file_exists($cachedFile);
+        $originalCache = $hadCache ? file_get_contents($cachedFile) : null;
+
+        try {
+            file_put_contents($cachedFile, json_encode([
+                ['date' => '2026-10-28', 'base' => 'EUR', 'quote' => 'CHF', 'rate' => 0.95],
+            ]));
+
+            $convertor = new Convertor('EUR', fn (string $base): string => 'not an array');
+
+            self::assertSame(0.95, $convertor->getRate('CHF'));
+        } finally {
+            if ($hadCache) {
+                file_put_contents($cachedFile, $originalCache);
+            } else {
+                @unlink($cachedFile);
+            }
+        }
+    }
 }
