@@ -23,7 +23,7 @@ class Convertor
      *
      * @throws FailedExchangeRateDownloadException If rates cannot be downloaded after repeated attempts.
      */
-    public function __construct(string $base_currency_code = "USD")
+    public function __construct(string $base_currency_code = "USD", callable|null $currency_list_giver = null)
     {
         // Look for date cached excahnge rates first if not exist download them.
         $cached_file = __DIR__ . DIRECTORY_SEPARATOR . ".." . DIRECTORY_SEPARATOR . "rates" . DIRECTORY_SEPARATOR .
@@ -31,6 +31,19 @@ class Convertor
         if (!file_exists($cached_file)) {
             @mkdir(dirname($cached_file), recursive: true);
             @touch($cached_file);
+        }
+
+        if (is_callable($currency_list_giver)) {
+            $currencies = \call_user_func($currency_list_giver, base: $base_currency_code);
+            if (\is_array($currencies)) {
+                foreach ($currencies as $currency) {
+                    if (!isset($currency['base']) || !isset($currency['date']) || !isset($currency['quote']) || !isset($currency['rate'])) {
+                        throw new \Exception("currency_list_giver returned array need to arrays of this type ['date' => '2026-10-28', 'base' => 'USD','quote' => 'AED', 'rate' => 3.6725]");
+                    }
+                    self::$exchange_rates[$currency['quote']] = $currency;
+                }
+                return;
+            }
         }
 
 
